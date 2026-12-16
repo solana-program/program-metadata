@@ -2,6 +2,7 @@ import { RpcTransport, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR, SolanaError } fr
 import { describe, expect, it, vi } from 'vitest';
 
 import { getBackoffDelayMs, getRetryDecision, withRateLimitRetries } from '../src/cli/rpc';
+import { getRpcSubscriptionsUrl } from '../src/cli/utils';
 
 /** Builds an HTTP transport error matching what the default transport throws. */
 function httpError(statusCode: number, headers: Record<string, string> = {}): SolanaError {
@@ -192,5 +193,21 @@ describe('getBackoffDelayMs', () => {
             expect(delay).toBeGreaterThanOrEqual(0);
             expect(delay).toBeLessThanOrEqual(ceiling);
         }
+    });
+});
+
+describe('getRpcSubscriptionsUrl', () => {
+    it.each([
+        ['http://127.0.0.1:8899', 'ws://127.0.0.1:8900'],
+        ['http://127.0.0.1:8899/', 'ws://127.0.0.1:8900/'],
+        ['https://rpc.example.com', 'wss://rpc.example.com'],
+        ['https://rpc.example.com/', 'wss://rpc.example.com/'],
+    ])('derives the WebSocket URL for %s', (rpcUrl, expected) => {
+        expect(getRpcSubscriptionsUrl(rpcUrl, {})).toBe(expected);
+    });
+
+    it('prefers an explicit WebSocket URL', () => {
+        const websocketUrl = 'wss://subscriptions.example.com';
+        expect(getRpcSubscriptionsUrl('http://127.0.0.1:8899/', { websocket_url: websocketUrl })).toBe(websocketUrl);
     });
 });

@@ -272,9 +272,9 @@ function getRpcUrl(options: RpcOption, configs: SolanaConfigs): string {
     return LOCALHOST_URL;
 }
 
-function getRpcSubscriptionsUrl(rpcUrl: string, configs: SolanaConfigs): string {
+export function getRpcSubscriptionsUrl(rpcUrl: string, configs: SolanaConfigs): string {
     if (configs.websocket_url) return configs.websocket_url;
-    return rpcUrl.replace(/^http/, 'ws').replace(/:8899$/, ':8900');
+    return rpcUrl.replace(/^http/, 'ws').replace(/:8899(?=\/?$)/, ':8900');
 }
 
 type SolanaConfigs = {
