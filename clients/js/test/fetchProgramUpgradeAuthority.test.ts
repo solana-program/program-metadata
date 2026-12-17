@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 
-import { generateKeyPairSigner, getProgramDerivedAddress } from '@solana/kit';
-import { expect, it } from 'vitest';
+import { SYSTEM_PROGRAM_ADDRESS } from '@solana-program/system';
+import { Address, generateKeyPairSigner, getProgramDerivedAddress, lamports } from '@solana/kit';
+import { expect, expectTypeOf, it } from 'vitest';
 
-import { fetchProgramUpgradeAuthority, LOADER_V2_PROGRAM_ADDRESS } from '../src';
+import { fetchProgramUpgradeAuthority, LOADER_V1_PROGRAM_ADDRESS, LOADER_V2_PROGRAM_ADDRESS } from '../src';
 import {
     createDeployedProgram,
     createNativeProgram,
@@ -30,6 +31,7 @@ it('reports a keypair upgrade authority and the last deployed slot', async () =>
         program,
         programData,
     });
+    if (result.authorityKind === 'keypair') expectTypeOf(result.authority).toEqualTypeOf<Address>();
 });
 
 it('reports a PDA upgrade authority', async () => {
@@ -67,11 +69,14 @@ it('reports a loader-v3 program made immutable', async () => {
     });
 });
 
-it('reports a loader-v2 program as immutable', async () => {
-    // Given a program deployed with loader v2.
+it.each([
+    { loader: 'v1', loaderAddress: LOADER_V1_PROGRAM_ADDRESS },
+    { loader: 'v2', loaderAddress: LOADER_V2_PROGRAM_ADDRESS },
+] as const)('reports a loader-$loader program as immutable', async ({ loader, loaderAddress }) => {
+    // Given a program deployed with the given immutable loader.
     const client = await createTestClient();
     const program = (await generateKeyPairSigner()).address;
-    client.svm.addProgramWithLoader(program, readFileSync(PROGRAM_METADATA_BINARY_PATH), LOADER_V2_PROGRAM_ADDRESS);
+    client.svm.addProgramWithLoader(program, readFileSync(PROGRAM_METADATA_BINARY_PATH), loaderAddress);
 
     // When we fetch its upgrade authority.
     const result = await fetchProgramUpgradeAuthority(client.rpc, program);
@@ -80,9 +85,30 @@ it('reports a loader-v2 program as immutable', async () => {
     expect(result).toStrictEqual({
         authority: null,
         authorityKind: 'none',
-        loader: 'v2',
+        loader,
         program,
     });
+});
+
+it('fails for closed loader-v3 programs', async () => {
+    // Given a loader-v3 program whose program data account was closed.
+    const client = await createTestClient();
+    const authority = await generateKeyPairSigner();
+    const [program, programData] = await createDeployedProgram(client, authority);
+    client.svm.setAccount({
+        address: programData,
+        data: new Uint8Array(),
+        executable: false,
+        lamports: lamports(0n),
+        programAddress: SYSTEM_PROGRAM_ADDRESS,
+        space: 0n,
+    });
+
+    // When we try to fetch its upgrade authority.
+    const promise = fetchProgramUpgradeAuthority(client.rpc, program);
+
+    // Then we expect an error naming the program to be thrown.
+    await expect(promise).rejects.toThrow(`Program ${program} has been closed`);
 });
 
 it('fails for missing accounts', async () => {
@@ -109,7 +135,7 @@ it('fails for non-executable accounts', async () => {
     await expect(promise).rejects.toThrow('Program account must be executable');
 });
 
-it('fails for programs not owned by loader v2 or v3', async () => {
+it('fails for programs not owned by loader v1, v2 or v3', async () => {
     // Given a native program.
     const client = await createTestClient();
     const program = await createNativeProgram(client);
@@ -118,5 +144,5 @@ it('fails for programs not owned by loader v2 or v3', async () => {
     const promise = fetchProgramUpgradeAuthority(client.rpc, program);
 
     // Then we expect an error to be thrown.
-    await expect(promise).rejects.toThrow('Invalid loader program, expected loader v2 or v3');
+    await expect(promise).rejects.toThrow('Invalid loader program, expected loader v1, v2 or v3');
 });

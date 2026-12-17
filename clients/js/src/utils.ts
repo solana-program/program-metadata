@@ -71,6 +71,15 @@ export const LOADER_V3_PROGRAM_ADDRESS =
 export const LOADER_V2_PROGRAM_ADDRESS =
     'BPFLoader2111111111111111111111111111111111' as Address<'BPFLoader2111111111111111111111111111111111'>;
 
+export const LOADER_V1_PROGRAM_ADDRESS =
+    'BPFLoader1111111111111111111111111111111111' as Address<'BPFLoader1111111111111111111111111111111111'>;
+
+const LOADER_V3_PROGRAM_DISCRIMINATOR = 2;
+const LOADER_V3_PROGRAM_DATA_DISCRIMINATOR = 3;
+
+/** Discriminator (4) + slot (8) + optional authority (1 + 32). */
+const LOADER_V3_PROGRAM_DATA_HEADER_LENGTH = 45;
+
 export type MetadataInput = {
     payer: TransactionSigner;
     authority: TransactionSigner;
@@ -244,13 +253,22 @@ export type ProgramUpgradeAuthority =
     | {
           authority: null;
           authorityKind: 'none';
-          loader: 'v2';
+          loader: 'v1' | 'v2';
           program: Address;
       }
     | {
-          /** The address allowed to redeploy the program, or `null` once made immutable. */
-          authority: Address | null;
-          authorityKind: UpgradeAuthorityKind;
+          authority: null;
+          authorityKind: 'none';
+          /** Slot of the most recent deploy or upgrade. */
+          lastDeployedSlot: bigint;
+          loader: 'v3';
+          program: Address;
+          programData: Address;
+      }
+    | {
+          /** The address allowed to redeploy the program. */
+          authority: Address;
+          authorityKind: Exclude<UpgradeAuthorityKind, 'none'>;
           /** Slot of the most recent deploy or upgrade. */
           lastDeployedSlot: bigint;
           loader: 'v3';
@@ -262,9 +280,11 @@ export type ProgramUpgradeAuthority =
  * Reports who can replace the code of a program — the same data
  * `solana program show` prints under `Authority` and `Last Deployed In Slot`.
  *
- * - Loader v2 programs are immutable by construction.
+ * - Loader v1 and v2 programs are immutable by construction.
  * - Loader v3 programs report the upgrade authority and deploy slot stored in
  *   their program data account.
+ * - Loader v4 programs are not supported yet: their authority and
+ *   retracted / deployed / finalized status do not fit this shape.
  *
  * Unlike {@link getProgramAuthority}, which resolves the authority allowed to
  * manage canonical metadata, this reports the upgrade authority only, so
@@ -272,7 +292,8 @@ export type ProgramUpgradeAuthority =
  *
  * Only the header of the program data account is fetched, so the ELF of a
  * loader v3 program is never downloaded.
- * Throws if the account is not an executable program owned by loader v2 or v3.
+ * Throws if the account is not an executable program owned by loader v1, v2 or
+ * v3, or if it is a loader v3 program that has been closed.
  */
 export async function fetchProgramUpgradeAuthority(
     rpc: Rpc<GetAccountInfoApi>,
@@ -286,12 +307,16 @@ export async function fetchProgramUpgradeAuthority(
         throw Error('Program account must be executable');
     }
 
+    if (programAccount.programAddress === LOADER_V1_PROGRAM_ADDRESS) {
+        return { authority: null, authorityKind: 'none', loader: 'v1', program: programAddress };
+    }
+
     if (programAccount.programAddress === LOADER_V2_PROGRAM_ADDRESS) {
         return { authority: null, authorityKind: 'none', loader: 'v2', program: programAddress };
     }
 
     if (programAccount.programAddress !== LOADER_V3_PROGRAM_ADDRESS) {
-        throw Error('Invalid loader program, expected loader v2 or v3');
+        throw Error('Invalid loader program, expected loader v1, v2 or v3');
     }
 
     const [programDecoder, programDataDecoder] = getLoaderV3Decoders();
@@ -308,7 +333,9 @@ export async function fetchProgramUpgradeAuthority(
         })
         .send();
     const programDataAccount = parseBase64RpcAccount(programData, value);
-    assertAccountExists(programDataAccount);
+    if (!programDataAccount.exists) {
+        throw Error(`Program ${programAddress} has been closed: program data account ${programData} does not exist`);
+    }
 
     const programDataAccountData = programDataDecoder.decode(programDataAccount.data);
     if (programDataAccountData.discriminator !== LOADER_V3_PROGRAM_DATA_DISCRIMINATOR) {
@@ -316,21 +343,27 @@ export async function fetchProgramUpgradeAuthority(
     }
 
     const authority = unwrapOption(programDataAccountData.authority);
+    const lastDeployedSlot = programDataAccountData.slot;
+    if (authority === null) {
+        return {
+            authority,
+            authorityKind: 'none',
+            lastDeployedSlot,
+            loader: 'v3',
+            program: programAddress,
+            programData,
+        };
+    }
+
     return {
         authority,
-        authorityKind: authority === null ? 'none' : isOffCurveAddress(authority) ? 'pda' : 'keypair',
-        lastDeployedSlot: programDataAccountData.slot,
+        authorityKind: isOffCurveAddress(authority) ? 'pda' : 'keypair',
+        lastDeployedSlot,
         loader: 'v3',
         program: programAddress,
         programData,
     };
 }
-
-const LOADER_V3_PROGRAM_DISCRIMINATOR = 2;
-const LOADER_V3_PROGRAM_DATA_DISCRIMINATOR = 3;
-
-/** Discriminator (4) + slot (8) + optional authority (1 + 32). */
-const LOADER_V3_PROGRAM_DATA_HEADER_LENGTH = 45;
 
 function getLoaderV3Decoders() {
     return [

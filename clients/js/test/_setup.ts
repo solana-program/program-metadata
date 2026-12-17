@@ -100,8 +100,9 @@ const getLoaderV3ProgramDataAccountEncoder = () =>
 /**
  * Fabricates a "deployed" loader-v3 program inside the LiteSVM instance by
  * writing the `program` and `programData` accounts directly. The deployed
- * program is never actually invoked — only its account data is read by the
- * program-metadata program for the canonicity check.
+ * program is never actually invoked — only its account data is read, by the
+ * program-metadata program for the canonicity check and by client helpers such
+ * as `fetchProgramUpgradeAuthority`.
  */
 export const createDeployedProgram = async (
     client: TestClient,
