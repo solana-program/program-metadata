@@ -447,7 +447,7 @@ it('cannot update a metadata account if no data or buffer is provided', async ()
     await expect(promise).rejects.toThrow('Either `buffer` or `data` must be provided to update a metadata account.');
 });
 
-it('can close a new buffer after using it to update a new metadata account', async () => {
+it('can keep the new buffer after using it to update a new metadata account', async () => {
     // Given the following authority and deployed program.
     const client = await createTestClient();
     const authority = await generateKeyPairSignerWithSol(client);
@@ -466,9 +466,9 @@ it('can close a new buffer after using it to update a new metadata account', asy
         data: getUtf8Encoder().encode('OLD'),
     });
 
-    // When we update the metadata account using the close buffer.
+    // When we update the metadata account and keep the new buffer.
     const newData = getUtf8Encoder().encode('x'.repeat(3_000));
-    await client.programMetadata.updateMetadata({
+    const result = await client.programMetadata.updateMetadata({
         authority,
         program,
         programData,
@@ -478,7 +478,7 @@ it('can close a new buffer after using it to update a new metadata account', asy
         dataSource: DataSource.Url,
         format: Format.Toml,
         data: newData,
-        closeBuffer: true,
+        closeBuffer: false,
     });
 
     // Then we expect the metadata account to be updated.
@@ -498,6 +498,16 @@ it('can close a new buffer after using it to update a new metadata account', asy
         dataLength: newData.length,
         data: newData,
     });
+
+    // And we expect the buffer created along the way to still exist.
+    const allocate = flattenTransactionPlanResult(result)
+        .flatMap(({ plannedMessage }) => plannedMessage.instructions)
+        .find(
+            ({ data, programAddress }) =>
+                programAddress === PROGRAM_METADATA_PROGRAM_ADDRESS && data?.[0] === ALLOCATE_DISCRIMINATOR,
+        );
+    const bufferAccount = await client.programMetadata.accounts.buffer.fetchMaybe(allocate!.accounts![0].address);
+    expect(bufferAccount.exists).toBe(true);
 });
 
 it('closes the buffer it creates for data larger than a transaction size by default', async () => {
