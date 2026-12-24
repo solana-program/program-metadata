@@ -110,7 +110,8 @@ Using a buffer account you can split the metadata update into the uploading of t
 - Create/update/fetch/close buffer accounts:  
   `npx @solana-program/program-metadata@latest create-buffer|update-buffer|fetch-buffer|close-buffer ...`
 - List all buffer accounts for an authority:  
-  `npx @solana-program/program-metadata@latest list-buffers [authority]`
+  `npx @solana-program/program-metadata@latest list-buffers [authority] [--json]`  
+  Pass `--json` to output buffer accounts as a JSON array.
 - Update a metadata account with a buffer:  
   `npx @solana-program/program-metadata@latest write <seed> <program-id> --buffer <buffer-address> --format json`  
   A buffer does not record the format of its data, so without `--format` the metadata account is written with format `none` and `fetchAndParseMetadataContent` returns a string instead of the parsed content.
