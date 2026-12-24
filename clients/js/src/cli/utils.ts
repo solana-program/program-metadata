@@ -485,9 +485,6 @@ export function getPackedData(file: string | undefined, options: WriteOptions): 
     };
 
     if (file) {
-        if (!fs.existsSync(file)) {
-            logErrorAndExit(`File not found: ${file}`);
-        }
         const fileContent = fs.readFileSync(file, 'utf-8');
         packData = packDirectData({ content: fileContent, compression, encoding });
     }
