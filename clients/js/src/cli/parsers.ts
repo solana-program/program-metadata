@@ -1,7 +1,16 @@
+import { existsSync } from 'node:fs';
+
 import { Address, address } from '@solana/kit';
 
 import { Encoding } from '../generated';
 import { logErrorAndExit } from './logs';
+
+export const fileParser = (file: string): string => {
+    if (!existsSync(file)) {
+        logErrorAndExit(`File not found: ${file}`);
+    }
+    return file;
+};
 
 export const addressParser =
     (identifier: string) =>
