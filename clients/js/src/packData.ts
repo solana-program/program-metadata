@@ -118,6 +118,9 @@ export function unpackUrlData(input: Omit<PackedData, 'dataSource'>): string {
 export async function unpackAndFetchUrlData(input: Omit<PackedData, 'dataSource'>): Promise<string> {
     const url = unpackUrlData(input);
     const response = await fetch(url);
+    if (!response.ok) {
+        throw new Error(`Failed to fetch ${url}: HTTP ${response.status}`);
+    }
     return await response.text();
 }
 

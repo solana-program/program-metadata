@@ -1,5 +1,5 @@
 import { address, generateKeyPairSigner, getUtf8Encoder } from '@solana/kit';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import {
     Compression,
@@ -10,8 +10,13 @@ import {
     Format,
     packDirectData,
     packExternalData,
+    packUrlData,
 } from '../src';
 import { createDeployedProgram, createTestClient, generateKeyPairSignerWithSol } from './_setup';
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
 
 it('fetches and parses direct IDLs from canonical metadata accounts', async () => {
     // Given the following authority and deployed program.
@@ -164,4 +169,55 @@ it('fetches metadata content using address wrappers for the program and authorit
     // Then we expect the IDL to be fetched and parsed.
     expect(content).toBe(idl);
     expect(parsed).toEqual({ kind: 'rootNode', standard: 'codama', version: '1.0.0' });
+});
+
+it('fetches the content of URL metadata accounts', async () => {
+    // Given a metadata account that points to a URL.
+    const client = await createTestClient();
+    const authority = await generateKeyPairSignerWithSol(client);
+    const program = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
+    const url = 'https://example.com/idl.json';
+    await client.programMetadata.writeMetadata({
+        ...packUrlData({ url }),
+        authority,
+        program,
+        seed: 'idl',
+        format: Format.Json,
+    });
+
+    // And given the URL responds with the following IDL.
+    const idl = '{"kind":"rootNode","standard":"codama","version":"1.0.0"}';
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(idl)));
+    vi.stubGlobal('fetch', fetchMock);
+
+    // When we fetch the content of the metadata account.
+    const content = await fetchMetadataContent(client.rpc, program, 'idl', authority.address);
+
+    // Then we expect the IDL behind the URL.
+    expect(content).toBe(idl);
+    expect(fetchMock).toHaveBeenCalledWith(url);
+});
+
+it('fails when the URL of a metadata account responds with an error', async () => {
+    // Given a metadata account that points to a URL.
+    const client = await createTestClient();
+    const authority = await generateKeyPairSignerWithSol(client);
+    const program = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
+    const url = 'https://example.com/moved.json';
+    await client.programMetadata.writeMetadata({
+        ...packUrlData({ url }),
+        authority,
+        program,
+        seed: 'idl',
+        format: Format.Json,
+    });
+
+    // And given there is nothing at this URL anymore.
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('404: Not Found', { status: 404 })));
+
+    // When we fetch the content of the metadata account.
+    const promise = fetchMetadataContent(client.rpc, program, 'idl', authority.address);
+
+    // Then we expect an error instead of the content of the error page.
+    await expect(promise).rejects.toThrow(`Failed to fetch ${url}: HTTP 404`);
 });
