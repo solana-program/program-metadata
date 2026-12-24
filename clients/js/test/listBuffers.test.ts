@@ -17,7 +17,7 @@ function mockReadonlyClient(accounts: Array<{ account: { space: bigint }; pubkey
 }
 
 async function runListBuffers(args: string[]) {
-    const program = new cliUtils.CustomCommand().tap(setGlobalOptions).tap(setListBuffersCommand).exitOverride();
+    const program = new cliUtils.CustomCommand().exitOverride().tap(setGlobalOptions).tap(setListBuffersCommand);
     await program.parseAsync(['list-buffers', ...args], { from: 'user' });
 }
 
