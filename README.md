@@ -108,7 +108,8 @@ By default your keypair that creates the metadata account will be its authority.
 Using a buffer account you can split the metadata update into the uploading of the data part and then assign the buffer to the program in a later transaction.
 
 - Create/update/fetch/close buffer accounts:  
-  `npx @solana-program/program-metadata@latest create-buffer|update-buffer|fetch-buffer|close-buffer ...`
+  `npx @solana-program/program-metadata@latest create-buffer|update-buffer|fetch-buffer|close-buffer ...`  
+  A buffer cannot shrink, so updating it with shorter data requires `zlib` compression, which is the default.
 - List all buffer accounts for an authority:  
   `npx @solana-program/program-metadata@latest list-buffers [authority] [--json]`  
   Pass `--json` to output buffer accounts as a JSON array.

@@ -50,6 +50,7 @@ import { parse as parseYaml } from 'yaml';
 import {
     AccountDiscriminator,
     Buffer,
+    Compression,
     DataSource,
     decodeMetadata,
     Encoding,
@@ -524,6 +525,20 @@ export function getPackedData(file: string | undefined, options: WriteOptions): 
     }
 
     return packData;
+}
+
+/**
+ * Ensures the content of a buffer can still be read after updating it.
+ *
+ * The program never shrinks a buffer account, so the end of the previous data
+ * remains after shorter data. Only zlib readers ignore these extra bytes.
+ */
+export function assertValidBufferUpdate(sizeDifference: number, compression: Compression): void {
+    if (sizeDifference >= 0 || compression === Compression.Zlib) return;
+    throw new Error(
+        `The new data is ${-sizeDifference} bytes shorter than the buffer, which cannot be shrunk. ` +
+            'Use zlib compression or create a new buffer instead.',
+    );
 }
 
 export function writeFile(filepath: string, content: string): void {
