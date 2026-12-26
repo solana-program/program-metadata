@@ -4,7 +4,7 @@ import { fetchBuffer, fetchMaybeBuffer } from '../../generated';
 import { bufferArgument, fileArgument } from '../arguments';
 import { logCommand, logErrorAndExit } from '../logs';
 import { GlobalOptions, setWriteOptions, WriteOptions } from '../options';
-import { CustomCommand, getClient, getWriteInput } from '../utils';
+import { assertValidBufferUpdate, CustomCommand, getClient, getWriteInput } from '../utils';
 
 export function setUpdateBufferCommand(program: CustomCommand): void {
     program
@@ -35,6 +35,10 @@ export async function doUpdateBuffer(buffer: Address, file: string | undefined, 
     const currentData = bufferAccount.data.data;
     const newData = writeInput.buffer?.data.data ?? writeInput.data;
     const sizeDifference = newData.length - currentData.length;
+    if (!writeInput.buffer) {
+        // The compression of a source buffer is unknown.
+        assertValidBufferUpdate(sizeDifference, writeInput.compression);
+    }
 
     await client.runOrExport(
         client.programMetadata.instructions.updateBuffer({
