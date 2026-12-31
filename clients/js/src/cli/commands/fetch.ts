@@ -41,6 +41,7 @@ async function doFetch(seed: Seed, program: Address, _: Options, cmd: CustomComm
             ? unpackDirectData({
                   encoding: Encoding.None,
                   data: metadataAccount.data.data,
+                  dataLength: metadataAccount.data.dataLength,
                   compression: Compression.None,
               })
             : await unpackAndFetchData({ rpc: client.rpc, ...metadataAccount.data });

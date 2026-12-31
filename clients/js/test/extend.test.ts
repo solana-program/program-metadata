@@ -6,6 +6,7 @@ import {
     Compression,
     DataSource,
     Encoding,
+    fetchMetadataContent,
     findCanonicalPda,
     findNonCanonicalPda,
     Format,
@@ -54,6 +55,11 @@ test('the program authority of a canonical metadata account can extend it', asyn
     const metadataAccount = await fetchEncodedAccount(client.rpc, metadata);
     assertAccountExists(metadataAccount);
     expect(metadataAccount.data.length).toBe(ACCOUNT_HEADER_LENGTH + 300);
+
+    // And fetching its content returns the original 200 bytes, not the
+    // 100 bytes of extension padding past the recorded data length.
+    const content = await fetchMetadataContent(client.rpc, program, 'dummy');
+    expect(content).toBe('78'.repeat(200));
 });
 
 test('the explicit authority of a canonical metadata account can extend it', async () => {
