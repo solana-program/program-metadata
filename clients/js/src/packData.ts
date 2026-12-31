@@ -37,7 +37,19 @@ export type PackedData = {
     encoding: Encoding;
     dataSource: DataSource;
     data: ReadonlyUint8Array;
+    /**
+     * The number of bytes of `data` that hold content, as recorded in the
+     * metadata account header. An extended account is larger than its
+     * content, so unpacking must ignore any bytes past this length.
+     * Defaults to the full length of `data`.
+     */
+    dataLength?: number;
 };
+
+/** The content bytes of a packed data input, without extension padding. */
+function contentData(input: Pick<PackedData, 'data' | 'dataLength'>): ReadonlyUint8Array {
+    return input.dataLength === undefined ? input.data : input.data.slice(0, input.dataLength);
+}
 
 type UnpackedExternalData = {
     address: Address;
@@ -101,7 +113,7 @@ export function packExternalData(input: {
 
 export function unpackDirectData(input: Omit<PackedData, 'dataSource'>): string {
     return pipe(
-        input.data,
+        contentData(input),
         d => uncompressData(d, input.compression),
         d => decodeData(d, input.encoding),
     );
@@ -109,7 +121,7 @@ export function unpackDirectData(input: Omit<PackedData, 'dataSource'>): string 
 
 export function unpackUrlData(input: Omit<PackedData, 'dataSource'>): string {
     return pipe(
-        input.data,
+        contentData(input),
         d => uncompressData(d, input.compression),
         d => decodeData(d, input.encoding),
     );
@@ -121,8 +133,8 @@ export async function unpackAndFetchUrlData(input: Omit<PackedData, 'dataSource'
     return await response.text();
 }
 
-export function unpackExternalData(data: ReadonlyUint8Array): UnpackedExternalData {
-    const externalData = getExternalDataDecoder().decode(data);
+export function unpackExternalData(data: ReadonlyUint8Array, dataLength?: number): UnpackedExternalData {
+    const externalData = getExternalDataDecoder().decode(contentData({ data, dataLength }));
     return {
         address: externalData.address,
         offset: externalData.offset === 0 ? undefined : externalData.offset,
@@ -159,7 +171,7 @@ export function unpackFetchedExternalData({
 export async function unpackAndFetchExternalData(
     input: Omit<PackedData, 'dataSource'> & { rpc: Rpc<GetAccountInfoApi> },
 ): Promise<string> {
-    const unpackedExternalData = unpackExternalData(input.data);
+    const unpackedExternalData = unpackExternalData(input.data, input.dataLength);
     const account = await fetchEncodedAccount(input.rpc, unpackedExternalData.address);
     assertAccountExists(account);
     return unpackFetchedExternalData({
@@ -194,7 +206,7 @@ export async function unpackAndFetchAllData({
         .filter(account => account.data.dataSource === DataSource.External)
         .map(account => ({
             address: account.address,
-            unpacked: unpackExternalData(account.data.data),
+            unpacked: unpackExternalData(account.data.data, account.data.dataLength),
         }));
 
     const fetchedExternalAccounts = await fetchEncodedAccounts(
